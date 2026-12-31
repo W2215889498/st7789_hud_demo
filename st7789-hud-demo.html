@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="4kamBTeXQzQvB0sqP8tOjE">
+<head data-page-node-id="kYSdDKhri33DgfHkXfCx2K">
+<meta charset="utf-8" data-page-node-id="KJ70nMO49dO9POYHJTYkbq">
+<meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="ye6AEQrsVCkJ2yEN6Q1fJI">
+<title>ST7789 车载 HUD Demo · 240×240</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" data-page-node-id="wdODEnpR7sMxmjNyWeCp3w">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin data-page-node-id="se4IC43UdAIh3OMaLNWo01">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet" data-page-node-id="FyHcV1xOGpnK23qb34ZdRA">
+<style>
+:root{
+  --canvas:#000000; --card:#1c1c1e; --track:#272729; --track2:#3a3a3c;
+  --t1:#ffffff; --t2:#86868b; --t3:#cccccc;
+  --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --alert:#ff453a;
+  --r-card:12px; --r-sm:10px;
+  --font:"Inter Tight","SF Pro Text",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#f5f5f7;color:#1d1d1f;font-family:var(--font);
+  -webkit-font-smoothing:antialiased;padding:32px 24px 64px;
+}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* ---------- page chrome ---------- */
+header h1{font-size:24px;font-weight:600;letter-spacing:-.02em}
+header p{font-size:13px;color:#6e6e73;margin-top:6px;line-height:1.6}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.badge{font-size:11px;color:#3a3a3c;background:#e8e8ed;border-radius:999px;padding:4px 10px}
+
+/* ---------- controls ---------- */
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:22px 0 14px}
+button{
+  font-family:var(--font);font-size:12px;font-weight:500;color:#1d1d1f;
+  background:#fff;border:1px solid #d2d2d7;border-radius:999px;padding:7px 14px;cursor:pointer;
+  transition:.15s;
+}
+button:hover{background:#f0f0f4}
+button.on{background:#1d1d1f;color:#fff;border-color:#1d1d1f}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.spacer{flex:1}
+
+/* ---------- stage ---------- */
+.stage{
+  background:#0b0b0d;border-radius:22px;padding:40px;display:flex;gap:40px;
+  align-items:center;justify-content:center;flex-wrap:wrap;
+  box-shadow:0 1px 2px rgba(0,0,0,.08) inset;
+}
+.mount{width:240px;height:240px;transform:scale(var(--z,2));transform-origin:top left}
+.frame{width:calc(240px * var(--z,2));height:calc(240px * var(--z,2));
+  border-radius:calc(14px * var(--z,2));overflow:hidden;position:relative;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 30px 80px -20px rgba(41,151,255,.28)}
+.stage-side{color:#8e8e93;font-size:12px;line-height:1.9;max-width:260px}
+.stage-side b{color:#f5f5f7;font-weight:600;display:block;font-size:14px;margin-bottom:6px}
+.stage-side code{color:#2997ff;font-size:11px}
+
+/* ---------- grid ---------- */
+.section-title{font-size:14px;font-weight:600;margin:44px 0 4px;letter-spacing:-.01em}
+.section-sub{font-size:12px;color:#6e6e73;margin-bottom:16px}
+.grid{display:flex;gap:20px;flex-wrap:wrap}
+.shot figcaption{font-size:11px;color:#6e6e73;margin-bottom:8px;letter-spacing:.01em}
+.shot .frame{width:240px;height:240px;border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
+.shot .mount{transform:none;width:240px;height:240px}
+
+/* ---------- tokens ---------- */
+.tokens{display:flex;gap:10px;flex-wrap:wrap;margin-top:36px}
+.chip{width:104px;border-radius:10px;overflow:hidden;background:#fff;border:1px solid #e5e5ea}
+.chip i{display:block;height:42px}
+.chip span{display:block;font-size:9px;color:#6e6e73;padding:5px 7px;line-height:1.4}
+
+/* ================= HUD SCREEN ================= */
+.screen{
+  width:240px;height:240px;background:var(--canvas);padding:12px;
+  display:flex;flex-direction:column;overflow:hidden;flex:none;
+  font-family:var(--font);color:var(--t1);
+}
+.s1{padding:0;gap:0;align-items:center;justify-content:center}
+.s2{gap:8px}.s3{gap:6px;align-items:center}.s4{gap:8px;align-items:center}
+
+.statusbar{height:16px;display:flex;align-items:center;justify-content:space-between;flex:none}
+.row{display:flex;align-items:center}
+.g5{gap:5px}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:0}
+
+.t10{font-size:10px;font-weight:500;line-height:12px;letter-spacing:-.01em}
+.t10r{font-size:10px;font-weight:400;line-height:12px;letter-spacing:-.01em}
+.dim{color:var(--t2)}
+.dim2{color:var(--t3)}
+
+/* 驾驶主屏 · 细环超大数字表盘 */
+.gauge{position:relative;width:180px;height:180px;flex:none}
+.gauge svg{display:block}
+.gauge .dial{
+  position:absolute;left:0;top:0;right:0;bottom:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.gauge-num{
+  font-size:68px;font-weight:600;line-height:1;letter-spacing:-.045em;color:#fff;
+  font-variant-numeric:tabular-nums;transition:font-size .3s ease;
+}
+.gauge-unit{
+  font-size:10px;font-weight:500;line-height:10px;letter-spacing:.2em;
+  color:#86868b;margin:8px -.2em 0 0;
+}
+
+/* speed ring */
+.ring{position:relative;width:116px;height:116px;flex:none}
+.ring svg{display:block}
+.ring-num{
+  position:absolute;left:0;top:30px;width:116px;text-align:center;
+  font-size:46px;font-weight:600;line-height:46px;letter-spacing:-.03em;color:var(--t1);
+  font-variant-numeric:tabular-nums;
+}
+.ring-unit{
+  position:absolute;left:0;top:78px;width:116px;text-align:center;
+  font-size:9px;font-weight:500;line-height:10px;letter-spacing:.12em;color:var(--t2);
+}
+.gears{display:flex;gap:8px}
+.pill{
+  width:22px;height:22px;border-radius:999px;background:var(--card);
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:500;color:var(--t2);
+}
+.pill.on{background:var(--accent);color:#fff;font-weight:600}
+
+/* cards */
+.cards{display:flex;gap:8px;height:40px;flex:none}
+.cards.c44{height:44px}
+.card{
+  flex:1;background:var(--card);border-radius:var(--r-card);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+}
+.v15{font-size:15px;font-weight:600;line-height:17px;letter-spacing:-.02em;color:var(--t1);font-variant-numeric:tabular-nums}
+.v13{font-size:13px;font-weight:600;line-height:15px;letter-spacing:-.02em;color:var(--t1);font-variant-numeric:tabular-nums}
+.v17{font-size:17px;font-weight:600;line-height:19px;letter-spacing:-.03em;color:var(--t1);font-variant-numeric:tabular-nums}
+.l8{font-size:8px;font-weight:400;line-height:9px;color:var(--t2)}
+.u9{font-size:9px;font-weight:500;line-height:10px;color:var(--t2)}
+
+/* nav */
+.arrow{width:70px;height:70px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--accent)}
+.dist{font-size:30px;font-weight:600;line-height:32px;letter-spacing:-.03em;color:var(--t1);font-variant-numeric:tabular-nums}
+.street{font-size:11px;font-weight:400;line-height:13px;color:var(--t3)}
+.lane{font-size:9px;font-weight:400;line-height:11px;color:var(--t2)}
+
+/* media */
+.album{width:88px;height:88px;border-radius:12px;flex:none;position:relative;
+  background:linear-gradient(135deg,var(--g1,#0d84ff),var(--g2,#bf5af2));
+  display:flex;align-items:center;justify-content:center}
+.song{font-size:14px;font-weight:600;line-height:16px;letter-spacing:-.02em;color:var(--t1);width:100%;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{font-size:10px;line-height:12px;color:var(--t2);width:100%;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{width:100%;height:3px;background:var(--track2);border-radius:2px;overflow:hidden;flex:none}
+.pfill{height:100%;background:#fff;border-radius:2px;width:0}
+.times{width:100%;display:flex;justify-content:space-between;font-size:8px;line-height:9px;color:var(--t2);
+  font-variant-numeric:tabular-nums}
+.ctrls{display:flex;align-items:center;justify-content:center;gap:22px;height:34px;width:100%}
+.playbtn{width:34px;height:34px;border-radius:999px;background:#fff;display:flex;align-items:center;justify-content:center}
+
+/* call */
+.calllabel{font-size:10px;font-weight:500;line-height:12px;letter-spacing:.1em;color:var(--t2);width:100%;text-align:center}
+.avatar{width:56px;height:56px;border-radius:999px;background:#2a2a2c;display:flex;align-items:center;justify-content:center;flex:none}
+.cname{font-size:17px;font-weight:600;line-height:19px;letter-spacing:-.02em}
+.csub{font-size:10px;line-height:12px;color:var(--t2)}
+.btns{display:flex;gap:28px;height:44px;width:100%;align-items:center;justify-content:center}
+.rbtn{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center}
+
+/* tpms */
+.trow{height:16px;display:flex;align-items:center;justify-content:space-between;flex:none}
+.ttitle{font-size:12px;font-weight:600;line-height:14px;letter-spacing:-.02em}
+.tbadge{font-size:9px;font-weight:500;line-height:11px;color:var(--warn)}
+.thint{font-size:9px;line-height:11px;color:var(--t2);width:100%;text-align:center;flex:none}
+.tgrid{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.tire{width:105px;height:50px;border-radius:var(--r-sm);background:var(--card);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tire.warn{background:#2a2118;box-shadow:inset 0 0 0 1px var(--warn)}
+.tire .v{font-size:14px;font-weight:600;line-height:16px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tire .l{font-size:8px;line-height:9px;color:var(--t2)}
+.tire.warn .v,.tire.warn .l{color:var(--warn)}
+
+/* idle */
+.clock{font-size:44px;font-weight:600;line-height:48px;letter-spacing:-.03em;color:var(--t1);font-variant-numeric:tabular-nums}
+.date{font-size:11px;line-height:13px;color:var(--t3)}
+.weather{font-size:10px;line-height:12px;color:var(--t2)}
+.homebar{width:48px;height:3px;border-radius:2px;background:rgba(255,255,255,.28);flex:none}
+footer{margin-top:40px;font-size:11px;color:#8e8e93;line-height:1.8}
+</style>
+</head>
+<body data-page-node-id="SEwAxnxm9omXGLZnXZazhL">
+<div class="wrap" data-page-node-id="KqdZDhXVd218AwyM7kaUPj">
+
+<header data-page-node-id="FmUf6Yqge5l37LOp2ZC3JH">
+  <h1 data-page-node-id="ZwmAx2Z6Ix0WZenoYZR0m0">ST7789 车载 HUD · 交互 Demo</h1>
+  <p data-page-node-id="Ec1Os4hx8boALHu9VanRcR">240 × 240 px 原型，1:1 像素对应（下方一览区为真实尺寸）。所有数据为 mock，每秒刷新一次：车速随机游走、导航距离倒扣、媒体进度推进、时钟取本机时间。</p>
+  <div class="badges" data-page-node-id="Q9eUppitgMhtMsy4CRhUkH">
+    <span class="badge" data-page-node-id="dFpwPSMLm51YvUgjFxYTLX">ST7789 · 240×240 · 65K 色</span>
+    <span class="badge" data-page-node-id="DEhuv9W2KdhfwTW7iEEiBL">Apple 风格深色 HUD</span>
+    <span class="badge" data-page-node-id="oEqHb5T3bUSdQEV4QBFsDy">Inter Tight（SF Pro 近似）</span>
+    <span class="badge" data-page-node-id="OmBYV1LoNiXZsH9BWkACWQ">安全边距 12 · 内容宽 216</span>
+  </div>
+</header>
+
+<div class="controls" data-page-node-id="BCfDkxHLzRgO7QhvpVi4S5">
+  <div class="tabs" id="tabs" data-page-node-id="qRAxyKYsYK4RQXfFjtZmrh"></div>
+  <span class="spacer" data-page-node-id="75b3scbA0LUzPH7LAucIEr"></span>
+  <button id="btnPrev" data-page-node-id="8tgb8fEda8J27RSa67VZWn">← 上一屏</button>
+  <button id="btnNext" data-page-node-id="PCKoJPMRAQjIoZOhN59HP6">下一屏 →</button>
+  <button id="btnAuto" class="on" data-page-node-id="3hytun9CJQs3g3xlp8vVBK">自动轮播 开</button>
+  <button id="btnZoom" data-page-node-id="Q8vxxlyEh8UAQNoFqZlyt4">缩放 2×</button>
+</div>
+
+<div class="stage" data-page-node-id="kIQwTTjqaknxHVlzSF0Dws">
+  <div class="frame" id="frame" data-page-node-id="qrYcbM2udKVWKpfrfCrG1C"><div class="mount" id="mount" data-page-node-id="AOXmwcAu9Vdr3yNN0lDqa2"></div></div>
+  <div class="stage-side" id="side" data-page-node-id="rDelZIYMuWy2DkvQiQgzRE"></div>
+</div>
+
+<div class="section-title" data-page-node-id="xqAELGC8agxVwOFIq299wQ">全部屏一览（1:1 真实尺寸，数据同步跳动）</div>
+<div class="section-sub" data-page-node-id="FvLdDhSKv3F8Cwd2wOFGLc">这一栏就是固件同学可以直接照着量坐标的尺寸。</div>
+<div class="grid" id="grid" data-page-node-id="zQ52YNKFxqQ9iASxe6ZPfA"></div>
+
+<div class="section-title" data-page-node-id="LFOsf5A0TtSTyHL9DY5Ax7">设计规范速览</div>
+<div class="section-sub" data-page-node-id="tzP3tkM3MGRFOBlFPcvbrb">改 CSS 变量即可换主题，变量与 Ardot 设计文件里的 HUD 变量集一一对应。</div>
+<div class="tokens" id="tokens" data-page-node-id="31iUvCFdkjVEwcSKs32Jdz"></div>
+
+<footer data-page-node-id="285Qe4HjDnENq3leylTUrj">
+  提示：键盘 ← → 切换屏幕，空格开关自动轮播，数字键 1–4 直达。<br data-page-node-id="A92xgTc2Y03OWxIn38yeWg">
+  尺寸说明：CSS 中所有数值均为 240 屏上的物理像素，缩放仅作用于上方预览区。
+</footer>
+
+</div>
+
+<script>
+/* ============ 工具 ============ */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const pad = n => String(n).padStart(2, '0');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const setText = (f, v) => $$('[data-field="' + f + '"]').forEach(el => { el.textContent = v; });
+const mmss = s => pad(Math.floor(s / 60)) + ':' + pad(Math.floor(s % 60));
+
+/* ============ Mock 状态 ============ */
+const state = {
+  speed: 62, rangeKm: 328, odoKm: 12480, tempOut: 22, batt: 86,
+  navDist: 120, navLeft: 2.4, turn: 0, streetIdx: 0, laneIdx: 0,
+  song: 0, mediaPos: 72, water: 92, volt: 13.8
+};
+
+const TURNS = [
+  { label: '左转', kind: 'left' },
+  { label: '直行', kind: 'straight' },
+  { label: '右转', kind: 'right' }
+];
+const STREETS = ['人民路', '建国路', '长安街', '解放大道', '中山北路', '科创大道'];
+const LANES = ['前方 300 m 靠右侧车道', '前方 500 m 靠左侧车道', '保持当前车道', '前方 200 m 进入辅路'];
+const SONGS = [
+  { t: 'Weightless',      a: 'Marconi Union',  d: 278, g1: '#0d84ff', g2: '#bf5af2' },
+  { t: 'Nightfall',       a: 'Ólafur Arnalds', d: 245, g1: '#ff9f0a', g2: '#ff453a' },
+  { t: 'Köln, January 24',a: 'Keith Jarrett',  d: 412, g1: '#30d158', g2: '#0a84ff' }
+];
+
+/* ============ 图标 ============ */
+const ICO = {
+  bt: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3.4 3.1 L8.6 8.3 L6 10.6 V1.4 L8.6 3.7 L3.4 8.9" stroke="#fff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  batt: '<svg width="17" height="9" viewBox="0 0 17 9" fill="none"><rect x=".5" y=".5" width="13" height="8" rx="2.5" stroke="#fff" stroke-opacity=".45"/><rect x="2" y="2" width="8.5" height="5" rx="1.5" fill="#30d158"/><path d="M15.4 3.1V5.9" stroke="#fff" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  nav: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1 10.5 10.9 6 8.3 1.5 10.9Z" fill="#2997ff"/></svg>',
+  air: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1.8 9.8 8H2.2Z" stroke="#ccc" stroke-width="1.1" stroke-linejoin="round"/><path d="M3.6 9.7a4 4 0 0 0 4.8 0" stroke="#ccc" stroke-width="1.1" stroke-linecap="round"/></svg>',
+  note: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M13 22.5V8.5L25 6v14" stroke="#fff" stroke-opacity=".92" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="23" r="3.4" fill="#fff" fill-opacity=".92"/><circle cx="22" cy="20.5" r="3.4" fill="#fff" fill-opacity=".92"/></svg>',
+  prev: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13 3.6v8.8L6.6 8Z" fill="#fff"/><rect x="3.4" y="3.6" width="1.8" height="8.8" rx=".9" fill="#fff"/></svg>',
+  play: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M5 3.2 12.6 8 5 12.8Z" fill="#000"/></svg>',
+  next: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 3.6v8.8L9.4 8Z" fill="#fff"/><rect x="10.8" y="3.6" width="1.8" height="8.8" rx=".9" fill="#fff"/></svg>',
+  person: '<svg width="28" height="28" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="10" r="4.6" fill="#86868b"/><path d="M5.5 24C5.5 18.5 9.6 16 14 16s8.5 2.5 8.5 8Z" fill="#86868b"/></svg>',
+  hangup: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.7l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z" fill="#fff"/></svg>',
+  answer: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 10c0 4 4 7 8 7s8-3 8-7V7h-4.5v2.8c-1.1.3-2.3.4-3.5.4s-2.4-.1-3.5-.4V7H4Z" fill="#fff"/></svg>'
+};
+
+/* 转向箭头：left / right（镜像）/ straight */
+function arrowSVG(kind) {
+  const W = 'stroke="#2997ff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"';
+  if (kind === 'straight') {
+    return '<svg width="70" height="70" viewBox="0 0 76 76" fill="none">' +
+      '<path d="M38 70V18" ' + W + '/><path d="M25 31 38 16l13 15" ' + W + '/></svg>';
+  }
+  const flip = kind === 'right' ? ' transform="scale(-1,1) translate(-76,0)"' : '';
+  return '<svg width="70" height="70" viewBox="0 0 76 76" fill="none"><g' + flip + '>' +
+    '<path d="M52 68V38c0-12-10-20-22-20H18" ' + W + '/>' +
+    '<path d="M30 6 18 18l12 12" ' + W + '/></g></svg>';
+}
+
+/* 速度环：270° 开口朝下，Apple Watch 式细描边 + 渐变 */
+let gradSeq = 0;
+const ARC_R = 86, ARC_C = 2 * Math.PI * ARC_R, ARC_V = ARC_C * 0.75;
+function ringSVG() {
+  const id = 'ggrad' + (++gradSeq);
+  return '<svg width="180" height="180" viewBox="0 0 180 180" fill="none">' +
+    '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#0a84ff"/><stop offset=".55" stop-color="#2997ff"/>' +
+      '<stop offset="1" stop-color="#64d2ff"/></linearGradient></defs>' +
+    '<circle cx="90" cy="90" r="' + ARC_R + '" stroke="#1c1c1e" stroke-width="5" stroke-linecap="round" ' +
+      'stroke-dasharray="' + ARC_V.toFixed(1) + ' ' + ARC_C.toFixed(1) + '" transform="rotate(135 90 90)"/>' +
+    '<circle data-arc cx="90" cy="90" r="' + ARC_R + '" stroke="url(#' + id + ')" stroke-width="5" stroke-linecap="round" ' +
+      'stroke-dasharray="0 ' + ARC_C.toFixed(1) + '" transform="rotate(135 90 90)" ' +
+      'style="transition:stroke-dasharray .9s cubic-bezier(.22,.61,.36,1)"/>' +
+    '<circle cx="90" cy="90" r="76" stroke="#ffffff" stroke-opacity=".05" stroke-width="1"/></svg>';
+}
+
+/* ============ 六屏渲染 ============ */
+function renderDash() {
+  return '<div class="screen s1"><div class="gauge">' + ringSVG() +
+    '<div class="dial"><div class="gauge-num" data-field="gspeed">--</div>' +
+    '<div class="gauge-unit">km/h</div></div></div></div>';
+}
+function renderNav() {
+  return '<div class="screen s2">' +
+    '<div class="statusbar"><div class="row g5">' + ICO.nav + '<span class="t10" style="color:#2997ff">导航中</span></div>' +
+      '<span class="t10r dim2" data-field="navLeft">剩余 -- km</span></div>' +
+    '<div class="mid" style="gap:2px"><div class="arrow" data-arrow></div>' +
+      '<div class="dist" data-field="navDist">-- m</div>' +
+      '<div class="street" data-field="navStreet">--</div>' +
+      '<div class="lane" data-field="navLane">--</div></div>' +
+    '<div class="cards c44">' +
+      '<div class="card"><div class="row" style="gap:3px;align-items:baseline"><div class="v17" data-field="speed">--</div><div class="u9">km/h</div></div><div class="l8">当前车速</div></div>' +
+      '<div class="card"><div class="v15" data-field="eta">--:--</div><div class="l8">到达</div></div></div>' +
+  '</div>';
+}
+function renderMedia() {
+  return '<div class="screen s3">' +
+    '<div class="statusbar" style="width:100%"><span class="t10 dim">正在播放</span>' + ICO.air + '</div>' +
+    '<div class="album" data-album>' + ICO.note + '</div>' +
+    '<div class="song" data-field="song">--</div><div class="artist" data-field="artist">--</div>' +
+    '<div class="prog"><div class="pfill" data-fill></div></div>' +
+    '<div class="times"><span data-field="mp">00:00</span><span data-field="md">00:00</span></div>' +
+    '<div class="ctrls">' + ICO.prev + '<div class="playbtn">' + ICO.play + '</div>' + ICO.next + '</div>' +
+  '</div>';
+}
+function renderCall() {
+  return '<div class="screen s4">' +
+    '<div class="calllabel">来电</div>' +
+    '<div class="avatar">' + ICO.person + '</div>' +
+    '<div class="cname">张伟</div><div class="csub">移动电话</div>' +
+    '<div style="flex:1"></div>' +
+    '<div class="btns"><div class="rbtn" style="background:#ff453a">' + ICO.hangup + '</div>' +
+      '<div class="rbtn" style="background:#30d158">' + ICO.answer + '</div></div>' +
+  '</div>';
+}
+const SCREENS = [
+  { id: 'dash',  name: '01 驾驶主屏', note: '270° 细环仪表 + 超大车速数字，全屏留白', html: renderDash },
+  { id: 'nav',   name: '02 导航转向', note: '转向箭头 + 距离 + 路名/车道，底部车速与到达并排', html: renderNav },
+  { id: 'media', name: '03 媒体播放', note: '渐变封面 + 进度条 + 播放控制', html: renderMedia },
+  { id: 'call',  name: '04 来电通知', note: '44 px 圆形接听 / 挂断，最小触控区', html: renderCall }
+];
+
+/* ============ 挂载 ============ */
+let idx = 0, auto = true, zoom = 2, timer = null;
+
+const tabsEl = $('#tabs'), mountEl = $('#mount'), frameEl = $('#frame'), sideEl = $('#side'), gridEl = $('#grid');
+
+SCREENS.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.textContent = s.name; b.dataset.i = i;
+  b.onclick = () => { idx = i; show(); };
+  tabsEl.appendChild(b);
+
+  const fig = document.createElement('figure');
+  fig.className = 'shot';
+  fig.innerHTML = '<figcaption>' + s.name + '</figcaption>' +
+    '<div class="frame"><div class="mount">' + s.html() + '</div></div>';
+  gridEl.appendChild(fig);
+});
+
+function show() {
+  mountEl.innerHTML = SCREENS[idx].html();
+  sideEl.innerHTML = '<b>' + SCREENS[idx].name + '</b>' + SCREENS[idx].note +
+    '<br><br>画布 <code>240 × 240</code><br>当前缩放 <code>' + zoom + '×</code><br>数据 <code>mock · 1 Hz</code>';
+  frameEl.style.setProperty('--z', zoom);
+  $$('#tabs button').forEach((b, i) => b.classList.toggle('on', i === idx));
+  $$('[data-arrow]').forEach(el => { el.innerHTML = arrowSVG(TURNS[state.turn].kind); });
+  paint();
+}
+
+/* ============ 数据刷新 ============ */
+function tick() {
+  const s = state;
+  // 车速：围绕 62 的均值回复随机游走
+  s.speed = Math.round(clamp(s.speed + (62 - s.speed) * 0.18 + (Math.random() * 4 - 2), 38, 88));
+  s.rangeKm = Math.max(0, s.rangeKm - s.speed / 3600 * 0.6);
+  s.odoKm += s.speed / 3600;
+  s.tempOut = 22 + (Math.random() < 0.1 ? (Math.random() < 0.5 ? -1 : 1) * 0 : 0);
+
+  // 导航：按当前车速倒扣距离，归零后切下一个路口
+  s.navDist -= s.speed * 1000 / 3600;
+  if (s.navDist <= 0) {
+    s.navDist = 640 + Math.random() * 420;
+    s.turn = (s.turn + 1) % TURNS.length;
+    s.streetIdx = (s.streetIdx + 1) % STREETS.length;
+    s.laneIdx = (s.laneIdx + 1) % LANES.length;
+    $$('[data-arrow]').forEach(el => { el.innerHTML = arrowSVG(TURNS[s.turn].kind); });
+  }
+  s.navLeft = Math.max(0.1, s.navLeft - s.speed / 3600);
+  if (s.navLeft <= 0.2) s.navLeft = 9.6;
+
+  // 媒体
+  s.mediaPos += 1;
+  if (s.mediaPos >= SONGS[s.song].d) { s.mediaPos = 0; s.song = (s.song + 1) % SONGS.length; }
+
+  // 车况
+  s.water = Math.round(clamp(s.water + (Math.random() * 1.4 - 0.7), 89, 95));
+  s.volt = (13.8 + (Math.random() * 0.3 - 0.15)).toFixed(1);
+
+  paint();
+}
+
+function paint() {
+  const s = state, now = new Date();
+
+  setText('speed', String(s.speed));
+  setText('gspeed', String(s.speed));
+  $$('[data-field="gspeed"]').forEach(el => {
+    el.style.fontSize = (s.speed >= 100 ? 54 : 68) + 'px';
+  });
+
+  setText('navDist', Math.max(0, Math.round(s.navDist)) + ' m');
+  setText('navStreet', TURNS[s.turn].label + '进入 ' + STREETS[s.streetIdx]);
+  setText('navLane', LANES[s.laneIdx]);
+  setText('navLeft', '剩余 ' + s.navLeft.toFixed(1) + ' km');
+  const etaMin = Math.ceil(s.navLeft / (s.speed / 60));
+  const eta = new Date(now.getTime() + etaMin * 60000);
+  setText('eta', pad(eta.getHours()) + ':' + pad(eta.getMinutes()));
+
+  const song = SONGS[s.song];
+  setText('song', song.t);
+  setText('artist', song.a);
+  setText('mp', mmss(s.mediaPos));
+  setText('md', mmss(song.d));
+  $$('[data-fill]').forEach(el => { el.style.width = (s.mediaPos / song.d * 100).toFixed(1) + '%'; });
+  $$('[data-album]').forEach(el => {
+    el.style.setProperty('--g1', song.g1);
+    el.style.setProperty('--g2', song.g2);
+  });
+
+  const p = clamp(s.speed / 120, 0, 1);
+  $$('[data-arc]').forEach(c => {
+    c.setAttribute('stroke-dasharray', (ARC_V * p).toFixed(1) + ' ' + ARC_C.toFixed(1));
+  });
+}
+
+/* ============ 交互 ============ */
+$('#btnPrev').onclick = () => { idx = (idx + SCREENS.length - 1) % SCREENS.length; show(); };
+$('#btnNext').onclick = () => { idx = (idx + 1) % SCREENS.length; show(); };
+$('#btnAuto').onclick = e => {
+  auto = !auto;
+  e.target.textContent = '自动轮播 ' + (auto ? '开' : '关');
+  e.target.classList.toggle('on', auto);
+  clearInterval(timer);
+  if (auto) timer = setInterval(() => { idx = (idx + 1) % SCREENS.length; show(); }, 5000);
+};
+$('#btnZoom').onclick = e => {
+  zoom = zoom === 1 ? 2 : zoom === 2 ? 3 : 1;
+  e.target.textContent = '缩放 ' + zoom + '×';
+  frameEl.style.setProperty('--z', zoom);
+  show();
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') $('#btnPrev').click();
+  else if (e.key === 'ArrowRight') $('#btnNext').click();
+  else if (e.key === ' ') { e.preventDefault(); $('#btnAuto').click(); }
+  else if (/^[1-4]$/.test(e.key)) { idx = +e.key - 1; show(); }
+});
+
+/* 色板 */
+[['#000000', '画布 Canvas'], ['#1c1c1e', '卡片 Card'], ['#272729', '轨道 Track'], ['#ffffff', '主文字 Primary'],
+ ['#86868b', '次要 Secondary'], ['#2997ff', '强调 Accent'], ['#30d158', '正常 OK'], ['#ff9f0a', '警告 Warn'],
+ ['#ff453a', '危险 Alert']].forEach(c => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.innerHTML = '<i style="background:' + c[0] + '"></i><span>' + c[1] + '<br>' + c[0] + '</span>';
+  $('#tokens').appendChild(d);
+});
+
+/* ============ 启动 ============ */
+show();
+timer = setInterval(tick, 1000);
+tick();
+</script>
+</body>
+</html>
