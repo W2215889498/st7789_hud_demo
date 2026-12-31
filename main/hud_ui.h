@@ -16,7 +16,8 @@ void hud_ui_next(void);
 void hud_ui_prev(void);
 int  hud_ui_current(void);
 
-/* Advance the mock data and refresh the visible widgets.
+/* Refresh the visible widgets from the BLE nav state, or show the
+ * disconnected screen when no phone data is available.
  * Must be called with the LVGL port locked. */
 void hud_ui_update(void);
 

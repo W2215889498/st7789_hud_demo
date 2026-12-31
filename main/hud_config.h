@@ -1,12 +1,13 @@
 /*
- * ST7789 HUD demo - hardware / theme configuration
+ * ST77916 HUD demo - hardware / theme configuration
  *
- * Wiring (as requested):
- *   SCLK = GPIO18, MOSI = GPIO17, MISO = GPIO16
- *   CS   = GPIO5,  DC   = GPIO6,  RST  = GPIO15
- *   buttons : GPIO1 = previous screen, GPIO2 = next screen (active low)
+ * Board : Waveshare ESP32-S3-LCD-1.85 (V1/V2/V2.1)
+ * Panel : ST77916 360x360 over QSPI
+ *   SCK=GPIO40, D0=GPIO46, D1=GPIO45, D2=GPIO42, D3=GPIO41
+ *   CS=GPIO21, TE=GPIO18, RST=TCA9554 EXIO2, BL=GPIO5
+ *   I2C (TCA9554): SCL=GPIO10, SDA=GPIO11
  *
- * Target : ESP32-S3  (N16R8 : 16MB flash / 8MB octal PSRAM)
+ * Target : ESP32-S3R8 (16MB flash / 8MB octal PSRAM)
  */
 #pragma once
 
@@ -15,27 +16,32 @@
 #include "lvgl.h"
 
 /* ---------------- LCD ---------------- */
-#define LCD_H_RES              240
-#define LCD_V_RES              240
+#define LCD_H_RES              360
+#define LCD_V_RES              360
 
 #define LCD_SPI_HOST           SPI2_HOST
-#define LCD_PIN_SCLK           GPIO_NUM_18
-#define LCD_PIN_MOSI           GPIO_NUM_17
-#define LCD_PIN_MISO           GPIO_NUM_16
-#define LCD_PIN_CS             GPIO_NUM_5
-#define LCD_PIN_DC             GPIO_NUM_6
-#define LCD_PIN_RST            GPIO_NUM_15
-#define LCD_PIN_BL             (-1)   /* set to e.g. 4 if your board has a BL pin */
-#define LCD_SPI_FREQ_HZ        (24 * 1000 * 1000)   /* 24 MHz */
+#define LCD_PIN_SCLK           GPIO_NUM_40
+#define LCD_PIN_D0             GPIO_NUM_46
+#define LCD_PIN_D1             GPIO_NUM_45
+#define LCD_PIN_D2             GPIO_NUM_42
+#define LCD_PIN_D3             GPIO_NUM_41
+#define LCD_PIN_CS             GPIO_NUM_21
+#define LCD_PIN_TE             GPIO_NUM_18
+#define LCD_PIN_RST            (-1)   /* driven via TCA9554 EXIO2 */
+#define LCD_PIN_BL             GPIO_NUM_5
+#define LCD_SPI_FREQ_HZ        (80 * 1000 * 1000)   /* 80 MHz */
+#define LCD_SPI_INIT_FREQ_HZ   (3 * 1000 * 1000)    /* reg 0x04 probe */
+#define LCD_SPI_MAX_TRANSFER_SZ (LCD_H_RES * 40 * sizeof(uint16_t))
 
-/* Panel geometry tweaks. Some 240x240 ST7789 modules are a 240x320 die with
- * a visible window; if the image is shifted, tune these gaps (try 0/80). */
+#define LCD_I2C_SCL            GPIO_NUM_10
+#define LCD_I2C_SDA            GPIO_NUM_11
+
 #define LCD_X_GAP              0
 #define LCD_Y_GAP              0
 #define LCD_INVERT_COLOR       1
 #define LCD_SWAP_BYTES         1   /* RGB565 byte order; flip to 0 if colours look wrong */
 
-/* ---------------- buttons ---------------- */
+/* ---------------- buttons (unused on this board branch) ---------------- */
 #define BTN_PIN_PREV           GPIO_NUM_1
 #define BTN_PIN_NEXT           GPIO_NUM_2
 #define BTN_ACTIVE_LEVEL       0
@@ -43,7 +49,15 @@
 
 /* ---------------- behaviour ---------------- */
 #define HUD_AUTO_ADVANCE_MS    8000   /* auto carousel like the HTML demo (0 = off) */
-#define HUD_UPDATE_PERIOD_MS   1000   /* mock data refresh, 1 Hz */
+#define HUD_UPDATE_PERIOD_MS   1000   /* refresh period, 1 Hz */
+
+/* ---------------- BLE (phone central -> ESP32 peripheral) ---------------- */
+#define NAVI_BLE_NAME              "NaviRelay-HUD"
+#define NAVI_BLE_SERVICE_UUID16    0xFFE0
+#define NAVI_BLE_JSON_UUID16       0xFFE1
+#define NAVI_BLE_TEXT_UUID16       0xFFE2
+#define NAVI_BLE_PREFERRED_MTU     517
+#define HUD_BLE_DATA_STALE_MS      15000
 
 /* ---------------- theme (matches st7789-hud-demo.html) ---------------- */
 #define HUD_COL_CANVAS  lv_color_hex(0x000000)

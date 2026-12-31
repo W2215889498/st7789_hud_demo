@@ -1,4 +1,10 @@
 idf_component_register(SRCS "main.c"
-                            "lcd_st7789.c"
+                            "lcd_st77916.c"
+                            "esp_lcd_st77916.c"
                             "hud_ui.c"
-                       INCLUDE_DIRS ".")
+                            "hud_state.c"
+                            "ble_navi.c"
+                            "fonts/lv_font_hud_cjk_14.c"
+                            "fonts/lv_font_hud_cjk_16.c"
+                       INCLUDE_DIRS "."
+                       PRIV_REQUIRES bt nvs_flash esp_timer esp_driver_i2c esp_driver_spi esp_lcd)

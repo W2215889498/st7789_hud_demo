@@ -1,13 +1,21 @@
 /*
  * ST7789 HUD demo - LVGL UI (navigation screen only)
  *
- * Single screen, 240x240, Apple-style dark palette:
+ * Single screen, 360x360, Apple-style dark palette:
  *   navigation : turn arrow + distance + street/lane + speed/ETA cards
+ *   disconnected : shows "未连接" until the phone app connects over BLE
  */
 #include "hud_ui.h"
 #include "hud_config.h"
+#include "hud_state.h"
+
+#include "esp_timer.h"
 
 #include <stdio.h>
+#include <string.h>
+
+LV_FONT_DECLARE(lv_font_hud_cjk_14)
+LV_FONT_DECLARE(lv_font_hud_cjk_16)
 
 /* ------------------------------------------------------------------ */
 /* widget handles                                                      */
@@ -16,38 +24,7 @@ static lv_obj_t *s_scr;
 static int       s_cur = 0;
 
 static lv_obj_t *s_nav_icon, *s_nav_dist, *s_nav_street, *s_nav_lane;
-static lv_obj_t *s_nav_speed, *s_nav_eta, *s_nav_left_lbl;
-
-/* ------------------------------------------------------------------ */
-/* mock state (refreshed at 1 Hz)                                      */
-/* ------------------------------------------------------------------ */
-static int   s_speed     = 62;
-static float s_nav_rem_m = 120.0f;
-static float s_nav_left  = 2.4f;
-static int   s_turn      = 0;
-static int   s_street    = 0;
-static int   s_lane      = 0;
-static int   s_mock_now  = 14 * 60 + 32;   /* mock clock, minutes */
-static unsigned int s_rand = 0x2545F491u;
-
-static const char *TURNS[]   = { "左转", "直行", "右转" };
-static const char *STREETS[] = { "人民路", "建国路", "长安街", "解放大道", "中山北路", "科创大道" };
-static const char *LANES[]   = { "前方 300 m 靠右侧车道", "前方 500 m 靠左侧车道",
-                                 "保持当前车道", "前方 200 m 进入辅路" };
-#define TURN_COUNT   3
-#define STREET_COUNT 6
-#define LANE_COUNT   4
-
-static float frand(void)
-{
-    s_rand = s_rand * 1103515245u + 12345u;
-    return (float)((s_rand >> 16) & 0x7FFF) / 32767.0f;
-}
-
-static int clampi(int v, int lo, int hi)
-{
-    return v < lo ? lo : (v > hi ? hi : v);
-}
+static lv_obj_t *s_nav_speed, *s_nav_eta, *s_nav_left_lbl, *s_nav_status;
 
 /* ------------------------------------------------------------------ */
 /* small helpers                                                       */
@@ -95,43 +72,43 @@ static void build_nav(void)
     s_scr = s;
 
     /* status bar */
-    lv_obj_t *st = mk_label(s, "导航中", &lv_font_source_han_sans_sc_14_cjk, HUD_COL_ACCENT);
-    lv_obj_align(st, LV_ALIGN_TOP_LEFT, 12, 12);
-    s_nav_left_lbl = mk_label(s, "剩余 2.4 km", &lv_font_source_han_sans_sc_14_cjk, HUD_COL_T2);
-    lv_obj_align(s_nav_left_lbl, LV_ALIGN_TOP_RIGHT, -12, 12);
+    s_nav_status = mk_label(s, "未连接", &lv_font_hud_cjk_16, HUD_COL_T2);
+    lv_obj_align(s_nav_status, LV_ALIGN_TOP_LEFT, 18, 16);
+    s_nav_left_lbl = mk_label(s, "", &lv_font_hud_cjk_16, HUD_COL_T2);
+    lv_obj_align(s_nav_left_lbl, LV_ALIGN_TOP_RIGHT, -18, 16);
 
     /* turn arrow */
-    s_nav_icon = mk_label(s, LV_SYMBOL_UP, &lv_font_montserrat_48, HUD_COL_ACCENT);
-    lv_obj_align(s_nav_icon, LV_ALIGN_TOP_MID, 0, 28);
-    lv_obj_set_style_transform_scale(s_nav_icon, 360, 0);
+    s_nav_icon = mk_label(s, LV_SYMBOL_CLOSE, &lv_font_montserrat_48, HUD_COL_T2);
+    lv_obj_align(s_nav_icon, LV_ALIGN_TOP_MID, 0, 34);
+    lv_obj_set_style_transform_scale(s_nav_icon, 420, 0);
 
-    s_nav_dist = mk_label(s, "120 m", &lv_font_montserrat_28, HUD_COL_T1);
-    lv_obj_align(s_nav_dist, LV_ALIGN_TOP_MID, 0, 98);
+    s_nav_dist = mk_label(s, "-- m", &lv_font_montserrat_48, HUD_COL_T1);
+    lv_obj_align(s_nav_dist, LV_ALIGN_TOP_MID, 0, 128);
 
-    s_nav_street = mk_label(s, "左转进入 人民路", &lv_font_source_han_sans_sc_16_cjk, HUD_COL_T3);
-    lv_obj_set_width(s_nav_street, 216);
+    s_nav_street = mk_label(s, "未连接", &lv_font_hud_cjk_16, HUD_COL_T3);
+    lv_obj_set_width(s_nav_street, 320);
     lv_obj_set_style_text_align(s_nav_street, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_nav_street, LV_ALIGN_TOP_MID, 0, 132);
+    lv_obj_align(s_nav_street, LV_ALIGN_TOP_MID, 0, 200);
 
-    s_nav_lane = mk_label(s, "前方 300 m 靠右侧车道", &lv_font_source_han_sans_sc_14_cjk, HUD_COL_T2);
-    lv_obj_set_width(s_nav_lane, 216);
+    s_nav_lane = mk_label(s, "", &lv_font_hud_cjk_16, HUD_COL_T2);
+    lv_obj_set_width(s_nav_lane, 320);
     lv_obj_set_style_text_align(s_nav_lane, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_nav_lane, LV_ALIGN_TOP_MID, 0, 154);
+    lv_obj_align(s_nav_lane, LV_ALIGN_TOP_MID, 0, 232);
 
     /* bottom cards : current speed + ETA */
-    lv_obj_t *c1 = mk_card(s, 12, 186, 104, 42);
-    s_nav_speed = mk_label(c1, "62", &lv_font_montserrat_20, HUD_COL_T1);
-    lv_obj_align(s_nav_speed, LV_ALIGN_TOP_MID, -16, 5);
+    lv_obj_t *c1 = mk_card(s, 18, 286, 156, 56);
+    s_nav_speed = mk_label(c1, "--", &lv_font_montserrat_28, HUD_COL_T1);
+    lv_obj_align(s_nav_speed, LV_ALIGN_TOP_MID, -24, 4);
     lv_obj_t *u = mk_label(c1, "km/h", &lv_font_montserrat_14, HUD_COL_T2);
-    lv_obj_align(u, LV_ALIGN_TOP_MID, 22, 9);
-    lv_obj_t *l1 = mk_label(c1, "当前车速", &lv_font_source_han_sans_sc_14_cjk, HUD_COL_T2);
-    lv_obj_align(l1, LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_obj_align(u, LV_ALIGN_TOP_MID, 32, 10);
+    lv_obj_t *l1 = mk_label(c1, "当前车速", &lv_font_hud_cjk_14, HUD_COL_T2);
+    lv_obj_align(l1, LV_ALIGN_BOTTOM_MID, 0, -4);
 
-    lv_obj_t *c2 = mk_card(s, 124, 186, 104, 42);
-    s_nav_eta = mk_label(c2, "14:36", &lv_font_montserrat_20, HUD_COL_T1);
-    lv_obj_align(s_nav_eta, LV_ALIGN_TOP_MID, 0, 5);
-    lv_obj_t *l2 = mk_label(c2, "到达", &lv_font_source_han_sans_sc_14_cjk, HUD_COL_T2);
-    lv_obj_align(l2, LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_obj_t *c2 = mk_card(s, 186, 286, 156, 56);
+    s_nav_eta = mk_label(c2, "--:--", &lv_font_montserrat_28, HUD_COL_T1);
+    lv_obj_align(s_nav_eta, LV_ALIGN_TOP_MID, 0, 4);
+    lv_obj_t *l2 = mk_label(c2, "到达", &lv_font_hud_cjk_14, HUD_COL_T2);
+    lv_obj_align(l2, LV_ALIGN_BOTTOM_MID, 0, -4);
 }
 
 /* ------------------------------------------------------------------ */
@@ -170,47 +147,203 @@ int hud_ui_current(void)
     return s_cur;
 }
 
-static const char *arrow_symbol(int turn)
+static bool valid_text(const char *s)
 {
-    switch (turn) {
-    case 0:  return LV_SYMBOL_LEFT;
-    case 2:  return LV_SYMBOL_RIGHT;
-    default: return LV_SYMBOL_UP;
+    return s != NULL && s[0] != '\0' && strcmp(s, "-") != 0;
+}
+
+static void fmt_distance(char *buf, size_t sz, long long meters)
+{
+    if (meters < 0) {
+        snprintf(buf, sz, "--");
+    } else if (meters >= 1000) {
+        snprintf(buf, sz, "%.1f km", meters / 1000.0);
+    } else {
+        snprintf(buf, sz, "%lld m", meters);
+    }
+}
+
+static void fmt_remaining(char *buf, size_t sz, long long meters)
+{
+    if (meters < 0) {
+        snprintf(buf, sz, "剩余 -");
+    } else if (meters >= 1000) {
+        snprintf(buf, sz, "剩余 %.1f km", meters / 1000.0);
+    } else {
+        snprintf(buf, sz, "剩余 %lld m", meters);
+    }
+}
+
+static const char *action_text(int code)
+{
+    switch (code) {
+    case 1:  return "车辆";
+    case 2:  return "左转";
+    case 3:  return "右转";
+    case 4:  return "左前方";
+    case 5:  return "右前方";
+    case 6:  return "左后方";
+    case 7:  return "右后方";
+    case 8:  return "左转掉头";
+    case 9:  return "直行";
+    case 10: return "到达途经点";
+    case 11: return "进入环岛";
+    case 12: return "驶出环岛";
+    case 13: return "到达服务区";
+    case 14: return "到达收费站";
+    case 15: return "到达目的地";
+    case 16: return "进入隧道";
+    case 17: return "进入环岛";
+    case 18: return "驶出环岛";
+    case 19: return "右转掉头";
+    case 20: return "顺行";
+    case 21: return "小环岛左转";
+    case 22: return "小环岛右转";
+    case 23: return "小环岛直行";
+    case 24: return "小环岛掉头";
+    case 25: return "小环岛左转";
+    case 26: return "小环岛右转";
+    case 27: return "小环岛直行";
+    case 28: return "小环岛掉头";
+    case 65: return "靠左并道";
+    case 66: return "靠右并道";
+    default: return NULL;
+    }
+}
+
+static const char *action_symbol(int code)
+{
+    switch (code) {
+    case 2: case 6: case 21: case 25: case 65:
+        return LV_SYMBOL_LEFT;
+    case 3: case 7: case 19: case 22: case 26: case 66:
+        return LV_SYMBOL_RIGHT;
+    case 8: case 11: case 12: case 17: case 18: case 24: case 28:
+        return LV_SYMBOL_REFRESH;
+    case 15:
+        return LV_SYMBOL_OK;
+    default:
+        return LV_SYMBOL_UP;
+    }
+}
+
+static void update_idle(bool connected)
+{
+    lv_label_set_text(s_nav_status, connected ? "已连接" : "未连接");
+    lv_obj_set_style_text_color(s_nav_status, connected ? HUD_COL_ACCENT : HUD_COL_T2, 0);
+    lv_label_set_text(s_nav_left_lbl, "");
+
+    lv_label_set_text(s_nav_icon, connected ? LV_SYMBOL_UP : LV_SYMBOL_CLOSE);
+    lv_obj_set_style_text_color(s_nav_icon, HUD_COL_T2, 0);
+    lv_label_set_text(s_nav_dist, "-- m");
+
+    lv_label_set_text(s_nav_street, connected ? "等待导航" : "未连接");
+    lv_label_set_text(s_nav_lane, connected ? "打开高德地图开始导航" : "");
+
+    lv_label_set_text(s_nav_speed, "--");
+    lv_label_set_text(s_nav_eta, "--:--");
+}
+
+static void update_from_ble(const hud_nav_data_t *d)
+{
+    char buf[128];
+    bool active = d->nav_active;
+
+    if (d->arrived) {
+        lv_label_set_text(s_nav_status, "已到达");
+        lv_obj_set_style_text_color(s_nav_status, HUD_COL_WARN, 0);
+    } else if (active) {
+        lv_label_set_text(s_nav_status, "导航中");
+        lv_obj_set_style_text_color(s_nav_status, HUD_COL_ACCENT, 0);
+    } else {
+        lv_label_set_text(s_nav_status, "已连接");
+        lv_obj_set_style_text_color(s_nav_status, HUD_COL_ACCENT, 0);
+    }
+
+    if (active && !d->arrived) {
+        fmt_remaining(buf, sizeof(buf), d->dist_m);
+        lv_label_set_text(s_nav_left_lbl, buf);
+    } else if (valid_text(d->clock)) {
+        lv_label_set_text(s_nav_left_lbl, d->clock);
+    } else {
+        lv_label_set_text(s_nav_left_lbl, "");
+    }
+
+    if (active) {
+        lv_label_set_text(s_nav_icon, action_symbol(d->act));
+        lv_obj_set_style_text_color(s_nav_icon, HUD_COL_ACCENT, 0);
+        long long dist = d->next_m >= 0 ? d->next_m : d->dist_m;
+        fmt_distance(buf, sizeof(buf), dist);
+        lv_label_set_text(s_nav_dist, buf);
+    } else if (d->arrived) {
+        lv_label_set_text(s_nav_icon, LV_SYMBOL_OK);
+        lv_obj_set_style_text_color(s_nav_icon, HUD_COL_WARN, 0);
+        lv_label_set_text(s_nav_dist, "0 m");
+    } else {
+        lv_label_set_text(s_nav_icon, LV_SYMBOL_UP);
+        lv_obj_set_style_text_color(s_nav_icon, HUD_COL_T2, 0);
+        lv_label_set_text(s_nav_dist, "-- m");
+    }
+
+    if (d->arrived) {
+        lv_label_set_text(s_nav_street, "已到达目的地");
+    } else if (active) {
+        const char *act = action_text(d->act);
+        bool has_next = valid_text(d->next_road);
+        if (act && has_next) {
+            snprintf(buf, sizeof(buf), "%s %s", act, d->next_road);
+        } else if (act) {
+            snprintf(buf, sizeof(buf), "%s", act);
+        } else if (has_next) {
+            snprintf(buf, sizeof(buf), "前往 %s", d->next_road);
+        } else if (valid_text(d->road)) {
+            snprintf(buf, sizeof(buf), "%s", d->road);
+        } else {
+            snprintf(buf, sizeof(buf), "导航中");
+        }
+        lv_label_set_text(s_nav_street, buf);
+    } else {
+        lv_label_set_text(s_nav_street, "等待导航");
+    }
+
+    if (active) {
+        if (valid_text(d->msg)) {
+            lv_label_set_text(s_nav_lane, d->msg);
+        } else if (valid_text(d->road)) {
+            snprintf(buf, sizeof(buf), "当前 %s", d->road);
+            lv_label_set_text(s_nav_lane, buf);
+        } else {
+            lv_label_set_text(s_nav_lane, "-");
+        }
+    } else if (d->arrived) {
+        lv_label_set_text(s_nav_lane, "");
+    } else {
+        lv_label_set_text(s_nav_lane, "打开高德地图开始导航");
+    }
+
+    if (active && d->spd >= 0) {
+        snprintf(buf, sizeof(buf), "%.0f", d->spd);
+        lv_label_set_text(s_nav_speed, buf);
+    } else {
+        lv_label_set_text(s_nav_speed, "--");
+    }
+
+    if (active && valid_text(d->eta)) {
+        lv_label_set_text(s_nav_eta, d->eta);
+    } else {
+        lv_label_set_text(s_nav_eta, "--:--");
     }
 }
 
 void hud_ui_update(void)
 {
-    /* --- speed : mean-reverting random walk around 62 --- */
-    float next = (float)s_speed
-               + (62.0f - (float)s_speed) * 0.18f
-               + (frand() * 4.0f - 2.0f);
-    s_speed = clampi((int)(next + 0.5f), 38, 88);
-
-    /* --- navigation --- */
-    s_nav_rem_m -= (float)s_speed * 1000.0f / 3600.0f;
-    if (s_nav_rem_m <= 0.0f) {
-        s_nav_rem_m = 640.0f + frand() * 420.0f;
-        s_turn   = (s_turn + 1) % TURN_COUNT;
-        s_street = (s_street + 1) % STREET_COUNT;
-        s_lane   = (s_lane + 1) % LANE_COUNT;
+    hud_nav_data_t d;
+    hud_state_copy(&d);
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    bool fresh = d.has_data && (now_ms - d.last_rx_ms <= HUD_BLE_DATA_STALE_MS);
+    if (fresh) {
+        update_from_ble(&d);
+    } else {
+        update_idle(d.connected);
     }
-    s_nav_left -= (float)s_speed / 3600.0f;
-    if (s_nav_left <= 0.2f) {
-        s_nav_left = 9.6f;
-    }
-
-    s_mock_now++;
-
-    /* --- refresh nav --- */
-    lv_label_set_text(s_nav_icon, arrow_symbol(s_turn));
-    lv_label_set_text_fmt(s_nav_dist, "%d m", (int)(s_nav_rem_m + 0.5f));
-    lv_label_set_text_fmt(s_nav_street, "%s进入 %s", TURNS[s_turn], STREETS[s_street]);
-    lv_label_set_text(s_nav_lane, LANES[s_lane]);
-    lv_label_set_text_fmt(s_nav_speed, "%d", s_speed);
-    lv_label_set_text_fmt(s_nav_left_lbl, "剩余 %.1f km", s_nav_left);
-
-    float eta_min = (float)s_speed > 0.0f ? (s_nav_left / (float)s_speed * 60.0f) : 0.0f;
-    int eta = s_mock_now + (int)(eta_min + 0.999f);
-    lv_label_set_text_fmt(s_nav_eta, "%02d:%02d", (eta / 60) % 24, eta % 60);
 }
