@@ -1,10 +1,9 @@
 /*
- * ST7789 HUD demo - application entry
+ * ST7789 HUD demo - application entry (navigation screen only)
  *
  * Board : ESP32-S3 (N16R8)
  * Panel : ST7789 240x240 over SPI @24 MHz
  *   SCLK=GPIO18 MOSI=GPIO17 MISO=GPIO16 CS=GPIO5 DC=GPIO6 RST=GPIO15
- * Buttons : GPIO1 = previous screen, GPIO2 = next screen (active low)
  *
  * UI lives in hud_ui.c and is implemented with LVGL widgets.
  */
@@ -12,7 +11,6 @@
 #include "hud_ui.h"
 #include "lcd_st7789.h"
 
-#include "driver/gpio.h"
 #include "esp_err.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
@@ -24,51 +22,15 @@
 
 static const char *TAG = "hud";
 
-static void buttons_init(void)
-{
-    gpio_config_t cfg = {
-        .pin_bit_mask = (1ULL << BTN_PIN_PREV) | (1ULL << BTN_PIN_NEXT),
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&cfg));
-}
-
 static void hud_task(void *arg)
 {
     (void)arg;
 
     uint32_t t_update = 0;
-    uint32_t t_auto = 0;
-    int prev = gpio_get_level(BTN_PIN_PREV);
-    int next = gpio_get_level(BTN_PIN_NEXT);
 
     for (;;) {
-        int p = gpio_get_level(BTN_PIN_PREV);
-        int n = gpio_get_level(BTN_PIN_NEXT);
-
-        if (p != prev && p == BTN_ACTIVE_LEVEL) {
-            if (lvgl_port_lock(0)) {
-                hud_ui_prev();
-                lvgl_port_unlock();
-            }
-            t_auto = 0;
-        }
-        if (n != next && n == BTN_ACTIVE_LEVEL) {
-            if (lvgl_port_lock(0)) {
-                hud_ui_next();
-                lvgl_port_unlock();
-            }
-            t_auto = 0;
-        }
-        prev = p;
-        next = n;
-
         vTaskDelay(pdMS_TO_TICKS(BTN_POLL_MS));
         t_update += BTN_POLL_MS;
-        t_auto += BTN_POLL_MS;
 
         if (t_update >= HUD_UPDATE_PERIOD_MS) {
             t_update = 0;
@@ -77,16 +39,6 @@ static void hud_task(void *arg)
                 lvgl_port_unlock();
             }
         }
-
-#if (HUD_AUTO_ADVANCE_MS > 0)
-        if (t_auto >= HUD_AUTO_ADVANCE_MS) {
-            t_auto = 0;
-            if (lvgl_port_lock(0)) {
-                hud_ui_next();
-                lvgl_port_unlock();
-            }
-        }
-#endif
     }
 }
 
@@ -133,8 +85,7 @@ void app_main(void)
         lvgl_port_unlock();
     }
 
-    buttons_init();
     xTaskCreate(hud_task, "hud", 4096, NULL, 4, NULL);
 
-    ESP_LOGI(TAG, "running - GPIO%d prev / GPIO%d next", BTN_PIN_PREV, BTN_PIN_NEXT);
+    ESP_LOGI(TAG, "running - navigation screen");
 }

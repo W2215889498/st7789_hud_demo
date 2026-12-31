@@ -6,10 +6,11 @@
 extern "C" {
 #endif
 
-/* Build every HUD screen. Must be called with the LVGL port locked. */
+/* Build the navigation screen. Must be called with the LVGL port locked. */
 void hud_ui_init(void);
 
-/* Switch to a screen (0..3). Must be called with the LVGL port locked. */
+/* Navigation-only build: only screen 0 exists; next/prev are no-ops.
+ * Must be called with the LVGL port locked. */
 void hud_ui_show(int idx);
 void hud_ui_next(void);
 void hud_ui_prev(void);
