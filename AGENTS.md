@@ -10,14 +10,17 @@ ESP-IDF project: an LVGL HUD demo on an ESP32-S3 (N16R8) driving a 240x240 ST778
 - Managed components live in `managed_components/` (pulled by the IDF Component Manager from `main/idf_component.yml`); do not edit or commit them. `dependencies.lock` pins versions.
 
 ## Build / Flash / Monitor
-Run inside an initialized ESP-IDF environment (`export.ps1` / `export.bat`), or via the ESP-IDF VS Code extension:
+This machine's ESP-IDF was installed by EIM, so activate it with the EIM profile script (not `export.ps1`, which expects tools under `~/.espressif`):
 
 ```powershell
+. "C:\Espressif\tools\Microsoft.v6.0.3.PowerShell_profile.ps1"
 idf.py build
 idf.py -p COM9 flash monitor
 idf.py fullclean          # after sdkconfig.defaults / partition changes
 idf.py menuconfig
 ```
+
+Tools live in `C:\Espressif\tools`; the Python venv is `C:\Espressif\tools\python\v6.0.3\venv`.
 
 There is no host test suite; validation is a firmware build plus on-device check.
 
